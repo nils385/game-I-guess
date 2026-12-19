@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Gearhollow</title>
+<meta name="claude:search" content="Gearhollow is a 2D side-scrolling automation sandbox game. Dig through a generated underground world, place drills on ore, run conveyors into smelters and assemblers, power them with mana, research a tech tree, and defend your forge core from creatures that raid at night. Pixel-art factory builder in the style of Terraria-meets-Factorio games.">
 <style>
   html,body{margin:0;height:100%;background:#07080c;overflow:hidden;color:#e8e6df;
     font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px;user-select:none}
@@ -124,6 +125,11 @@ const TS = 16, W = 256, H = 128;
 const DAYLEN = 210, NIGHTLEN = 100, CYCLE = DAYLEN + NIGHTLEN;
 const REACH = 7.5;
 const SAVE_KEY = 'gearhollow-save-v1';
+const store = {
+  get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} },
+  del(k){ try{ localStorage.removeItem(k); }catch(e){} },
+};
 
 const AIR=0, DIRT=1, GRASS=2, STONE=3, COPPER=4, IRON=5, CRYSTAL=6, GOLD=7, BEDROCK=8, BLOCK=9;
 const TINFO = [
@@ -1212,11 +1218,11 @@ function save(){
     const o={v:1,seed:S.seed,tiles:b64(S.tiles),bg:b64(S.bg),store:S.store,tech:S.tech,mana:S.mana,time:S.time,sel:S.sel,rot:S.rot,obj:S.obj,stats:S.stats,core:S.core,won:S.won,
       px:S.player.x,py:S.player.y,
       b:[...S.buildings.values()].map(b=>[b.t,b.x,b.y,b.dir,b.r,Math.round(b.hp),+(b.charge||0).toFixed(4)])};
-    localStorage.setItem(SAVE_KEY,JSON.stringify(o));
+    store.set(SAVE_KEY,JSON.stringify(o));
   }catch(e){}
 }
 function load(){
-  const raw=localStorage.getItem(SAVE_KEY); if(!raw) return false;
+  const raw=store.get(SAVE_KEY); if(!raw) return false;
   try{
     const o=JSON.parse(raw);
     S={seed:o.seed,tiles:unb64(o.tiles),bg:unb64(o.bg),buildings:new Map(),store:o.store,tech:o.tech,mana:o.mana,manaCap:200,manaGen:1,time:o.time,
@@ -1233,10 +1239,10 @@ function afterLoad(){ buildHotbar(); refreshHotbar(); camX=S.player.x*TS; camY=S
 function win(){
   S.won=true; save();
   showEnd('THE SKY IS LIT',`The Skyforge Beacon roars to life above Gearhollow.<br>Day ${dayInfo().day} · ${S.stats.delivered} items delivered · ${S.stats.kills} Rustlings defeated.`,
-    [['Keep building',()=>{hideEnd();}],['New World',()=>{hideEnd();localStorage.removeItem(SAVE_KEY);newGame();paused=false;}]]);
+    [['Keep building',()=>{hideEnd();}],['New World',()=>{hideEnd();store.del(SAVE_KEY);newGame();paused=false;}]]);
 }
 function lose(){
-  S.lost=true; localStorage.removeItem(SAVE_KEY);
+  S.lost=true; store.del(SAVE_KEY);
   showEnd('THE FORGE HAS FALLEN',`The Rustlings overran the Core on day ${dayInfo().day}.<br>${S.stats.delivered} items delivered · ${S.stats.kills} Rustlings defeated.`,
     [['Try a new world',()=>{hideEnd();newGame();paused=false;}]]);
 }
@@ -1251,11 +1257,16 @@ function openMenu(){
   paused=true; save();
   document.getElementById('menu').classList.remove('hidden');
   document.getElementById('bContinue').textContent = S ? 'Resume' : 'Continue';
-  document.getElementById('bContinue').classList.toggle('hidden', !S && !localStorage.getItem(SAVE_KEY));
+  document.getElementById('bContinue').classList.toggle('hidden', !S && !store.get(SAVE_KEY));
 }
 document.getElementById('menuHelp').innerHTML=HELP_HTML;
 document.getElementById('bContinue').onclick=()=>{ if(!S && !load()) newGame(); document.getElementById('menu').classList.add('hidden'); paused=false; };
-document.getElementById('bNew').onclick=()=>{ if(S && !S.lost && !confirm('Start a new world? Your current save will be replaced.')) return; localStorage.removeItem(SAVE_KEY); newGame(); document.getElementById('menu').classList.add('hidden'); paused=false; };
+let newArmed=false;
+document.getElementById('bNew').onclick=()=>{
+  const bn=document.getElementById('bNew');
+  if(S && !S.lost && !newArmed){ newArmed=true; bn.textContent='Replace save? Click again'; setTimeout(()=>{ newArmed=false; bn.textContent='New World'; },3000); return; }
+  newArmed=false; bn.textContent='New World';
+  store.del(SAVE_KEY); newGame(); document.getElementById('menu').classList.add('hidden'); paused=false; };
 addEventListener('beforeunload',save);
 
 // =====================================================================
